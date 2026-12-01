@@ -1,9 +1,28 @@
 import { useState } from 'react'
-import { RETURN_TYPES, formatDate, getPendingQty, getReturnErrors, getReturnTotal } from './logic.js'
+import { RETURN_TYPES, getPendingQty, getReturnErrors, getReturnTotal } from './logic.js'
 
 export function StatusBadge({ status }) {
   const tone = status.toLowerCase().replaceAll(' ', '-')
   return <span className={`status-badge status-${tone}`}>{status}</span>
+}
+
+const iconPaths = {
+  dashboard: 'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
+  orders: 'M7 3h10l4 4v14H7z M17 3v5h4 M10 13h8 M10 17h8 M3 7v14h12',
+  partners: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 8v6 M23 11h-6',
+  dispatch: 'M4 5h10a3 3 0 0 1 3 3v12 M14 16l3 4 3-4 M7 9h6 M7 13h4',
+  returns: 'M20 5H10a3 3 0 0 0-3 3v12 M10 16l-3 4-3-4 M17 9h-5 M17 13h-3',
+  reports: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.8.2l-.2.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.5-1l-.2-.1-2.8-1.6.1-.2a1.7 1.7 0 0 0-.2-1.8l-.1-.2v-3.2l.2-.1a1.7 1.7 0 0 0 1-1.5l.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.8-.2l.2-.1h3.2l.1.2a1.7 1.7 0 0 0 1.5 1l.2.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .2 1.8l.1.2v3.2z',
+  arrow: 'M5 12h14 M13 6l6 6-6 6',
+}
+
+export function AppIcon({ name, size = 18, className = '' }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={iconPaths[name] || iconPaths.dashboard} />
+    </svg>
+  )
 }
 
 export function SummaryCard({ label, value, detail, icon, tone = '' }) {
@@ -19,8 +38,27 @@ export function SummaryCard({ label, value, detail, icon, tone = '' }) {
   )
 }
 
+export function DataTable({ columns, rows, rowKey = 'id', sort, onSort, onRowClick, emptyMessage = 'No records found.' }) {
+  if (!rows.length) return <div className="table-empty">{emptyMessage}</div>
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead><tr>{columns.map((column) => <th key={column.key} scope="col">
+          {column.sortable && onSort
+            ? <button className="sort-button" onClick={() => onSort(column.key)}>{column.label}<span aria-hidden="true">{sort?.key === column.key ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span></button>
+            : column.label}
+        </th>)}</tr></thead>
+        <tbody>{rows.map((row) => <tr key={row[rowKey]} className={onRowClick ? 'clickable-row' : ''} onClick={onRowClick ? () => onRowClick(row) : undefined}>
+          {columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key]}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  )
+}
+
 export function FormField({ label, error, hint, children, className = '' }) {
-  const id = children.props.id
+  const field = Array.isArray(children) ? children.find((child) => child?.props?.id) : children
+  const id = field?.props?.id
   const errorId = error ? `${id}-error` : undefined
   return (
     <div className={`form-field ${className}`}>
@@ -57,56 +95,6 @@ export function ErrorState({ error, onRetry }) {
 
 export function EmptyState({ title = 'Nothing here yet', children }) {
   return <StatePanel title={title}>{children}</StatePanel>
-}
-
-export function OrderTable({ orders, sort, onSort, onOpen, onDispatch, onReturn }) {
-  const columns = [
-    ['id', 'Job order'],
-    ['subcontractor', 'Subcontractor'],
-    ['item', 'Item / process'],
-    ['totalQty', 'Ordered'],
-    ['dispatchedQty', 'Sent'],
-    ['pendingQty', 'At subcontractor'],
-    ['expectedReturnDate', 'Due date'],
-    ['status', 'Status'],
-  ]
-  return (
-    <div className="table-scroll">
-      <table className="orders-table">
-        <thead>
-          <tr>{columns.map(([key, title]) => (
-            <th key={key} scope="col">
-              <button className="sort-button" onClick={() => onSort(key)} aria-label={`Sort by ${title}`}>
-                {title}<span aria-hidden="true">{sort.key === key ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span>
-              </button>
-            </th>
-          ))}<th scope="col">Actions</th></tr>
-        </thead>
-        <tbody>
-          {orders.map((order) => {
-            const isOverdue = order.pendingQty > 0 && order.expectedReturnDate < new Date().toISOString().slice(0, 10)
-            return (
-              <tr key={order.id} className={isOverdue ? 'overdue-row' : ''}>
-                <td><button className="text-button order-link" onClick={() => onOpen(order.id)}>{order.id}</button>{isOverdue && <span className="overdue-flag">Overdue</span>}</td>
-                <td>{order.subcontractor}</td>
-                <td><strong className="table-item">{order.item}</strong><span className="table-subtext">{order.process}</span></td>
-                <td>{order.totalQty.toLocaleString()}</td>
-                <td>{order.dispatchedQty.toLocaleString()}</td>
-                <td><strong>{order.pendingQty.toLocaleString()}</strong></td>
-                <td><span className={isOverdue ? 'due-date overdue-text' : ''}>{formatDate(order.expectedReturnDate)}</span></td>
-                <td><StatusBadge status={order.status} /></td>
-                <td><div className="table-actions">
-                  <button className="icon-button" aria-label={`View ${order.id}`} title="View order" onClick={() => onOpen(order.id)}>↗</button>
-                  {order.totalQty > order.dispatchedQty && <button className="icon-button" aria-label={`Dispatch ${order.id}`} title="Dispatch" onClick={() => onDispatch(order.id)}>＋</button>}
-                  {order.pendingQty > 0 && <button className="icon-button" aria-label={`Record return for ${order.id}`} title="Record return" onClick={() => onReturn(order.id)}>↩</button>}
-                </div></td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
 }
 
 export function DispatchForm({ order, onSubmit, onCancel, busy }) {
